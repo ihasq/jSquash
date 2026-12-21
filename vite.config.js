@@ -5,7 +5,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
-    exclude: ['@jsquash/avif', '@jsquash/jpeg', '@jsquash/png', '@jsquash/webp'],
+    exclude: [
+      '@jsquash/avif', '@jsquash/jpeg', '@jsquash/png', '@jsquash/webp',
+      '@jsquash/oxipng', '@jsquash/qoi',
+    ],
   },
   worker: {
     format: 'es',
