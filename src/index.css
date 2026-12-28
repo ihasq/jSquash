@@ -1,20 +1,71 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   --breakpoint-xs: 28rem;
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
 :root {
+  --radius: 0.625rem;
+  --background: #0d1015;
+  --foreground: #f5f6f8;
+  --card: #12151b;
+  --card-foreground: var(--foreground);
+  --popover: #171b22;
+  --popover-foreground: var(--foreground);
+  --primary: #fff;
+  --primary-foreground: #15171c;
+  --secondary: #25282f;
+  --secondary-foreground: var(--foreground);
+  --muted: #202329;
+  --muted-foreground: #92969e;
+  --accent: #fff;
+  --accent-foreground: #15171c;
+  --destructive: #f87171;
+  --border: #ffffff1a;
+  --input: #ffffff26;
+  --ring: #fff;
   color-scheme: dark;
   font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; }
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-button, input { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 
@@ -62,7 +113,7 @@ button { cursor: pointer; }
   font-weight: 800;
   letter-spacing: .13em;
   text-transform: uppercase;
-  color: rgba(255,255,255,.38);
+  color: var(--muted-foreground);
 }
 
 .input-label {
@@ -72,7 +123,7 @@ button { cursor: pointer; }
   font-weight: 700;
   letter-spacing: .1em;
   text-transform: uppercase;
-  color: rgba(255,255,255,.28);
+  color: var(--muted-foreground);
 }
 .option-row {
   display: flex;
@@ -80,7 +131,7 @@ button { cursor: pointer; }
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  border-bottom: 1px solid rgba(255,255,255,.045);
+  border-bottom: 1px solid var(--border);
 }
 .option-row:last-of-type { border-bottom: 0; }
 .option-name {
@@ -89,23 +140,13 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
   font-size: 10px;
   font-weight: 600;
-  color: rgba(255,255,255,.48);
+  color: var(--muted-foreground);
   text-transform: capitalize;
   white-space: nowrap;
 }
 .settings-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.13) transparent; }
 .settings-scroll::-webkit-scrollbar { width: 5px; }
 .settings-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.13); border-radius: 99px; }
-
-.spinner {
-  width: 28px;
-  height: 28px;
-  border: 2px solid rgba(255,255,255,.22);
-  border-top-color: white;
-  border-radius: 50%;
-  animation: spin .8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 640px) {
   .preview-label { top: 10px; padding: 5px 8px; font-size: 8px; }

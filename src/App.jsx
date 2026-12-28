@@ -5,6 +5,7 @@ import {
   ArrowSwapRegular,
   ArrowUploadRegular,
   ChevronDownRegular,
+  ClipboardPasteRegular,
   FullScreenMaximizeRegular,
   ImageRegular,
   LockClosedRegular,
@@ -13,13 +14,15 @@ import {
   ZoomInRegular,
   ZoomOutRegular,
 } from '@fluentui/react-icons'
-import { Button } from './components/ui/button.jsx'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './components/ui/collapsible.jsx'
-import { Input } from './components/ui/input.jsx'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.jsx'
-import { Slider } from './components/ui/slider.jsx'
-import { Switch } from './components/ui/switch.jsx'
-import { cn } from './lib/utils.js'
+import { Alert, AlertDescription } from '@/components/ui/alert.jsx'
+import { Button } from '@/components/ui/button.jsx'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible.jsx'
+import { Input } from '@/components/ui/input.jsx'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.jsx'
+import { Slider } from '@/components/ui/slider.jsx'
+import { Switch } from '@/components/ui/switch.jsx'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.jsx'
+import { cn } from '@/lib/utils'
 
 const formats = {
   jsquash: [
@@ -100,14 +103,14 @@ function loadImage(url) {
 function FormatPicker({ engine, value, onChange }) {
   const choices = formats[engine]
   return (
-    <Select items={choices} value={value} onValueChange={(nextValue) => nextValue !== null && onChange(nextValue)}>
-      <SelectTrigger aria-label="Output format">
-        <SelectValue />
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className="w-full" aria-label="Output format">
+        <SelectValue>{choices.find((choice) => choice.value === value)?.label}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {choices.map((format) => (
-          <SelectItem key={format.value} value={format.value} label={format.label}>
-            <span className="flex w-full items-center justify-between gap-6"><span>{format.label}</span><span className="text-[9px] uppercase tracking-wider text-white/25">.{format.ext}</span></span>
+          <SelectItem key={format.value} value={format.value} textValue={format.label} className="group">
+            <span className="flex w-full items-center justify-between gap-6"><span>{format.label}</span><span className="text-[9px] uppercase tracking-wider text-muted-foreground group-data-[highlighted]:text-accent-foreground/60">.{format.ext}</span></span>
           </SelectItem>
         ))}
       </SelectContent>
@@ -129,9 +132,9 @@ function CodecOption({ format, name, value, onChange }) {
     <div className="option-row">
       <span className="option-name">{humanizeOption(name)}</span>
       {choices ? (
-        <Select items={choices} value={value} onValueChange={(nextValue) => nextValue !== null && onChange(nextValue)}>
+        <Select value={String(value)} onValueChange={(nextValue) => onChange(Number(nextValue))}>
           <SelectTrigger className="h-7 w-[104px] px-2 font-mono text-[10px]" aria-label={humanizeOption(name)}><SelectValue /></SelectTrigger>
-          <SelectContent>{choices.map((choice) => <SelectItem key={choice.value} value={choice.value} label={choice.label}>{choice.label}</SelectItem>)}</SelectContent>
+          <SelectContent>{choices.map((choice) => <SelectItem key={choice.value} value={String(choice.value)}>{choice.label}</SelectItem>)}</SelectContent>
         </Select>
       ) : (
         <Input className="h-7 w-[104px] px-2 font-mono text-[10px]" type="number" value={value} aria-label={humanizeOption(name)} onChange={(event) => onChange(Number(event.target.value))} />
@@ -158,7 +161,7 @@ export default function App() {
   const [format, setFormat] = useState('webp')
   const [quality, setQuality] = useState(74)
   const [codecOptions, setCodecOptions] = useState(() => structuredClone(jsquashDefaults))
-  const [showCodecOptions, setShowCodecOptions] = useState(true)
+  const [showCodecOptions, setShowCodecOptions] = useState(false)
   const [resizeEnabled, setResizeEnabled] = useState(false)
   const [width, setWidth] = useState(1600)
   const [height, setHeight] = useState(1000)
@@ -175,6 +178,8 @@ export default function App() {
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [isPanning, setIsPanning] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [isPasting, setIsPasting] = useState(false)
+  const [importError, setImportError] = useState('')
 
   const processImage = useCallback((requestId) => {
     setIsProcessing(true)
@@ -252,6 +257,7 @@ export default function App() {
 
   const acceptFile = async (file) => {
     if (!file?.type?.startsWith('image/')) return
+    setImportError('')
     const url = URL.createObjectURL(file)
     try {
       const image = await loadImage(url)
@@ -271,6 +277,35 @@ export default function App() {
       setPan(panRef.current)
     } catch {
       URL.revokeObjectURL(url)
+      setImportError('Could not open this image. Try another image.')
+    }
+  }
+
+  const pasteImage = async () => {
+    setImportError('')
+    if (!navigator.clipboard?.read) {
+      setImportError('Clipboard image reading is unavailable. Use a supported browser over HTTPS or localhost.')
+      return
+    }
+
+    setIsPasting(true)
+    try {
+      const items = await navigator.clipboard.read()
+      for (const item of items) {
+        const type = item.types.find((type) => type.startsWith('image/'))
+        if (!type) continue
+        const blob = await item.getType(type)
+        const extension = type === 'image/jpeg' ? 'jpg' : type.split('/')[1].split('+')[0]
+        await acceptFile(new File([blob], `clipboard.${extension}`, { type }))
+        return
+      }
+      setImportError('No image found in the clipboard. Copy an image and try again.')
+    } catch (error) {
+      setImportError(error.name === 'NotAllowedError'
+        ? 'Clipboard access was not allowed. Allow clipboard access and try Paste again.'
+        : 'Could not read the clipboard. Copy an image and try again.')
+    } finally {
+      setIsPasting(false)
     }
   }
 
@@ -379,6 +414,7 @@ export default function App() {
   const selectedFormat = formats[engine].find((item) => item.value === format)
   const effectiveFormat = formats[outputEngine].find((item) => item.value === outputFormat) || selectedFormat
   const downloadName = `${fileName.replace(/\.[^.]+$/, '')}-compressed.${effectiveFormat.ext}`
+  const downloadDisabled = isProcessing || !outputUrl || Boolean(encodeError)
   const hasQuality = engine === 'browser' ? format !== 'png' : Object.hasOwn(codecOptions[format], 'quality')
   const activeQuality = engine === 'jsquash' ? (codecOptions[format].quality ?? 100) : quality
 
@@ -404,22 +440,27 @@ export default function App() {
   }
 
   return (
-    <main className="h-dvh min-h-0 overflow-hidden bg-[#0d1015] text-[#f5f6f8]">
+    <main className="h-dvh min-h-0 overflow-hidden bg-background text-foreground">
       <section className="relative h-full w-full overflow-hidden">
-        <div className={`absolute inset-0 overflow-hidden transition ${dragging ? 'bg-[#171c27]' : 'bg-[#0b0e12]'}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files[0]) }}>
+        <div className={`absolute inset-0 overflow-hidden transition ${dragging ? 'bg-muted' : 'bg-background'}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files[0]) }}>
           <div className="absolute inset-0 dot-grid opacity-50" />
 
-          <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-2xl border border-white/10 bg-[#15191f]/88 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl sm:left-4 sm:top-4">
-            <Button size="sm" className="rounded-xl bg-white text-[11px] font-bold text-[#15171c] hover:bg-[#e6e1ff]" onClick={() => fileInput.current?.click()}><ArrowUploadRegular fontSize={15} /> Open</Button>
+          <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-2xl border border-border bg-card/90 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl sm:left-4 sm:top-4">
+            <Button size="sm" className="rounded-xl text-[11px] font-bold" onClick={() => fileInput.current?.click()}><ArrowUploadRegular className="size-[15px]" /> Open</Button>
+            <Button variant="secondary" size="sm" className="rounded-xl text-[11px] font-bold" onClick={pasteImage} disabled={isPasting} aria-busy={isPasting}>
+              {isPasting ? <SpinnerIosRegular className="size-[15px] animate-spin" /> : <ClipboardPasteRegular className="size-[15px]" />} Paste
+            </Button>
           </div>
 
-          <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center rounded-xl border border-white/10 bg-[#171b22]/90 p-1 shadow-2xl shadow-black/40 backdrop-blur-xl sm:top-4">
-            <Button variant="ghost" size="icon" className="size-8" onClick={() => zoomAtPoint(zoomRef.current - 25)} title="Zoom out"><ZoomOutRegular fontSize={17} /></Button>
-            <Button variant="ghost" size="sm" className="h-8 min-w-[58px] px-2 text-[11px] text-white/70" onClick={resetView}>{Math.round(zoom)}%</Button>
-            <Button variant="ghost" size="icon" className="size-8" onClick={() => zoomAtPoint(zoomRef.current + 25)} title="Zoom in"><ZoomInRegular fontSize={17} /></Button>
-            <span className="mx-1 hidden h-5 w-px bg-white/10 sm:block" />
-            <Button variant="ghost" size="icon" className="hidden size-8 sm:inline-flex" onClick={resetView} title="Fit"><FullScreenMaximizeRegular fontSize={17} /></Button>
-            <Button variant="ghost" size="icon" className="hidden size-8 sm:inline-flex" onClick={() => setSplit(50)} title="Reset split"><ArrowResetRegular fontSize={17} /></Button>
+          {importError && <Alert variant="destructive" className="absolute left-3 top-44 z-50 max-w-[min(360px,calc(100vw-24px))] shadow-xl sm:left-4 lg:top-20"><AlertDescription className="text-xs">{importError}</AlertDescription></Alert>}
+
+          <div className="absolute left-3 top-[4.75rem] z-30 flex items-center rounded-xl border border-border bg-popover/90 p-1 shadow-2xl shadow-black/40 backdrop-blur-xl sm:left-4 lg:left-1/2 lg:top-4 lg:-translate-x-1/2">
+            <Button variant="ghost" size="icon" className="size-8" onClick={() => zoomAtPoint(zoomRef.current - 25)} aria-label="Zoom out" title="Zoom out"><ZoomOutRegular className="size-[17px]" /></Button>
+            <Button variant="ghost" size="sm" className="h-8 min-w-[58px] px-2 text-[11px] text-foreground/80" onClick={resetView}>{Math.round(zoom)}%</Button>
+            <Button variant="ghost" size="icon" className="size-8" onClick={() => zoomAtPoint(zoomRef.current + 25)} aria-label="Zoom in" title="Zoom in"><ZoomInRegular className="size-[17px]" /></Button>
+            <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
+            <Button variant="ghost" size="icon" className="hidden size-8 sm:inline-flex" onClick={resetView} aria-label="Fit" title="Fit"><FullScreenMaximizeRegular className="size-[17px]" /></Button>
+            <Button variant="ghost" size="icon" className="hidden size-8 sm:inline-flex" onClick={() => setSplit(50)} aria-label="Reset split" title="Reset split"><ArrowResetRegular className="size-[17px]" /></Button>
           </div>
 
           <div
@@ -434,74 +475,73 @@ export default function App() {
             <img src={outputPreviewUrl || outputUrl || sourceUrl} className="absolute inset-0 h-full w-full origin-center object-contain will-change-transform" style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom / 100})` }} draggable="false" alt="Compressed preview" />
             <div className="absolute inset-0" style={{ clipPath: `polygon(0 0, ${split}% 0, ${split}% 100%, 0 100%)` }}><img src={sourceUrl} className="absolute inset-0 h-full w-full origin-center object-contain will-change-transform" style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom / 100})` }} draggable="false" alt="Original preview" /></div>
             <div className="absolute inset-y-0 z-20 w-px bg-white/90 shadow-[0_0_12px_rgba(0,0,0,.55)]" style={{ left: `${split}%` }}>
-              <Button variant="outline" size="icon" className="absolute left-1/2 top-1/2 size-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-white/50 bg-white text-[#16191f] shadow-xl hover:bg-white hover:text-[#16191f]" onPointerDown={startSplitDrag} aria-label="Drag comparison handle"><span className="flex gap-[3px]"><i className="h-3 w-px bg-black/55"/><i className="h-3 w-px bg-black/55"/></span></Button>
+              <Button variant="outline" size="icon" className="absolute left-1/2 top-1/2 size-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border-primary/50 bg-primary text-primary-foreground shadow-xl hover:bg-primary/90 hover:text-primary-foreground dark:bg-primary dark:hover:bg-primary/90" onPointerDown={startSplitDrag} aria-label="Drag comparison handle"><ArrowSwapRegular className="size-5" /></Button>
             </div>
-            <div className="preview-label left-4 !top-20 sm:!top-24"><span className="h-1.5 w-1.5 rounded-full bg-white/50" />ORIGINAL</div>
-            <div className="preview-label right-4 !top-20 sm:!top-24"><span className="h-1.5 w-1.5 rounded-full bg-[#9c7cff]" />COMPRESSED</div>
-            {isProcessing && <div className="absolute inset-0 z-10 grid place-items-center bg-black/10 backdrop-blur-[1px]"><span className="spinner" /></div>}
+            <div className="preview-label left-4 !top-32 lg:!top-24"><span className="h-1.5 w-1.5 rounded-full bg-white/50" />ORIGINAL</div>
+            <div className="preview-label right-4 !top-32 lg:!top-24"><span className="h-1.5 w-1.5 rounded-full bg-primary" />COMPRESSED</div>
+            {isProcessing && <div className="absolute inset-0 z-10 grid place-items-center bg-black/10 backdrop-blur-[1px]"><SpinnerIosRegular className="size-7 animate-spin text-primary" aria-label="Processing image" role="status" /></div>}
           </div>
 
-          {dragging && <div className="pointer-events-none absolute inset-4 z-50 grid place-items-center rounded-3xl border-2 border-dashed border-[#9b7aff] bg-[#171b25]/90 backdrop-blur-lg"><div className="text-center"><ImageRegular fontSize={38} className="mx-auto mb-3 text-[#a88eff]"/><p className="font-bold">Drop your image here</p><p className="mt-1 text-xs text-white/40">JPG, PNG, WebP, AVIF or SVG</p></div></div>}
-          <div className="absolute bottom-4 left-4 z-30 hidden items-center gap-2 rounded-full border border-white/10 bg-[#171b22]/90 px-3 py-2 text-[11px] text-white/45 shadow-xl backdrop-blur-lg sm:flex"><ArrowSwapRegular fontSize={14} /> Wheel to zoom · Drag to pan</div>
+          {dragging && <div className="pointer-events-none absolute inset-4 z-50 grid place-items-center rounded-3xl border-2 border-dashed border-primary bg-card/90 backdrop-blur-lg"><div className="text-center"><ImageRegular className="size-[38px] mx-auto mb-3 text-primary"/><p className="font-bold">Drop your image here</p><p className="mt-1 text-xs text-muted-foreground">JPG, PNG, WebP, AVIF or SVG</p></div></div>}
+          <div className="absolute bottom-4 left-4 z-30 hidden items-center gap-2 rounded-full border border-border bg-popover/90 px-3 py-2 text-[11px] text-muted-foreground shadow-xl backdrop-blur-lg sm:flex"><ArrowSwapRegular className="size-[14px]" /> Wheel to zoom · Drag to pan</div>
         </div>
 
-        <aside className="absolute bottom-3 right-3 z-40 flex max-h-[calc(100dvh-24px)] w-[min(370px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#12151b]/95 shadow-[0_24px_80px_rgba(0,0,0,.58)] backdrop-blur-xl sm:bottom-4 sm:right-4 sm:max-h-[calc(100dvh-32px)]">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
-            <div className="min-w-0"><p className="truncate text-[13px] font-semibold text-white/90">{fileName}</p><p className="mt-1 text-[10px] font-medium text-white/35">{dimensions.width} × {dimensions.height} · {formatBytes(sourceSize)}</p></div>
-            <Button variant="ghost" size="icon" className="shrink-0" title="Choose another image" onClick={() => fileInput.current?.click()}><ArrowUploadRegular fontSize={18}/></Button>
+        <aside className="absolute bottom-3 right-3 z-40 flex max-h-[min(60dvh,calc(100dvh-12rem))] w-[min(370px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border bg-card/95 shadow-[0_24px_80px_rgba(0,0,0,.58)] backdrop-blur-xl sm:bottom-4 sm:right-4 sm:max-h-[calc(100dvh-32px)]">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <div className="min-w-0"><p className="truncate text-[13px] font-semibold text-foreground">{fileName}</p><p className="mt-1 text-[10px] font-medium text-muted-foreground">{dimensions.width} × {dimensions.height} · {formatBytes(sourceSize)}</p></div>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label="Choose another image" title="Choose another image" onClick={() => fileInput.current?.click()}><ArrowUploadRegular className="size-[18px]" /></Button>
           </div>
 
           <div className="settings-scroll flex-1 overflow-y-auto px-5 py-5">
             <div className="mb-6">
-              <div className="section-label"><span>Encoder</span><span className="normal-case text-[#a98cff]">{engine === 'jsquash' ? 'WebAssembly' : 'Canvas API'}</span></div>
-              <div className="mb-5 grid grid-cols-2 rounded-xl bg-black/30 p-1">
-                <Button variant="ghost" size="sm" aria-pressed={engine === 'jsquash'} className={cn('rounded-lg text-[12px]', engine === 'jsquash' ? 'bg-white/[0.1] text-white shadow' : 'text-white/40')} onClick={() => selectEngine('jsquash')}>jSquash</Button>
-                <Button variant="ghost" size="sm" aria-pressed={engine === 'browser'} className={cn('rounded-lg text-[12px]', engine === 'browser' ? 'bg-white/[0.1] text-white shadow' : 'text-white/40')} onClick={() => selectEngine('browser')}>Browser</Button>
-              </div>
-              <div className="section-label"><span>Output format</span><span className="normal-case text-[#a98cff]">{selectedFormat.label}</span></div>
+              <div className="section-label"><span>Encoder</span><span className="normal-case text-primary">{engine === 'jsquash' ? 'WebAssembly' : 'Canvas API'}</span></div>
+              <ToggleGroup type="single" value={engine} onValueChange={(value) => value && selectEngine(value)} aria-label="Encoder" className="mb-5 grid w-full grid-cols-2 rounded-lg bg-muted p-1" spacing={1}>
+                <ToggleGroupItem value="jsquash" className="text-xs">jSquash</ToggleGroupItem>
+                <ToggleGroupItem value="browser" className="text-xs">Browser</ToggleGroupItem>
+              </ToggleGroup>
+              <div className="section-label"><span>Output format</span><span className="normal-case text-primary">{selectedFormat.label}</span></div>
               <FormatPicker engine={engine} value={format} onChange={setFormat} />
-              <p className="mt-2 text-[9px] leading-relaxed text-white/25">{engine === 'jsquash' ? 'Encoded locally with jSquash WebAssembly codecs.' : 'Encoded locally with your browser\'s native Canvas API.'}</p>
-              {encodeError && <p className="mt-2 rounded-lg bg-red-500/10 px-2.5 py-2 text-[10px] leading-relaxed text-red-300">{encodeError}</p>}
+              <p className="mt-2 text-[9px] leading-relaxed text-muted-foreground">{engine === 'jsquash' ? 'Encoded locally with jSquash WebAssembly codecs.' : 'Encoded locally with your browser\'s native Canvas API.'}</p>
+              {encodeError && <Alert variant="destructive" className="mt-2"><AlertDescription className="text-xs">{encodeError}</AlertDescription></Alert>}
             </div>
             <div className={`mb-6 transition ${!hasQuality ? 'opacity-35' : ''}`}>
-              <div className="section-label"><span>Quality</span><span className="rounded-md bg-white/[0.06] px-2 py-1 font-mono text-[11px] text-white/70">{hasQuality ? activeQuality : 'N/A'}</span></div>
-              <Slider min={1} max={100} value={activeQuality} disabled={!hasQuality} onValueChange={updateActiveQuality} aria-label="Quality" />
-              <div className="mt-1.5 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-white/20"><span>Smaller</span><span>Better</span></div>
+              <div className="section-label"><span>Quality</span><span className="rounded-md bg-muted px-2 py-1 font-mono text-[11px] text-foreground/80">{hasQuality ? activeQuality : 'N/A'}</span></div>
+              <Slider min={1} max={100} value={[activeQuality]} disabled={!hasQuality} onValueChange={([value]) => updateActiveQuality(value)} aria-label="Quality" />
+              <div className="mt-1.5 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Smaller</span><span>Better</span></div>
             </div>
-            <div className="mb-5 rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
-              <label className="flex cursor-pointer items-center justify-between"><span><span className="block text-[12px] font-semibold">Resize</span><span className="mt-0.5 block text-[10px] text-white/30">Change image dimensions</span></span><Switch checked={resizeEnabled} onCheckedChange={setResizeEnabled} aria-label="Resize" /></label>
-              {resizeEnabled && <div className="mt-4 flex items-end gap-2"><label className="min-w-0 flex-1"><span className="input-label">Width</span><Input className="font-mono text-[11px]" type="number" value={width} onChange={(event) => updateWidth(event.target.value)} /></label><Button variant={lockRatio ? 'secondary' : 'outline'} size="icon" aria-pressed={lockRatio} className={cn('mb-0.5', lockRatio ? 'border border-[#8e6aff]/60 bg-[#8e6aff]/15 text-[#ae96ff]' : 'text-white/30')} onClick={() => setLockRatio(!lockRatio)} title="Lock aspect ratio">{lockRatio ? <LockClosedRegular fontSize={16} /> : <LockOpenRegular fontSize={16} />}</Button><label className="min-w-0 flex-1"><span className="input-label">Height</span><Input className="font-mono text-[11px]" type="number" value={height} onChange={(event) => updateHeight(event.target.value)} /></label></div>}
+            <div className="mb-5 rounded-xl border border-border bg-muted/30 p-4">
+              <label className="flex cursor-pointer items-center justify-between"><span><span className="block text-[12px] font-semibold">Resize</span><span className="mt-0.5 block text-[10px] text-muted-foreground">Change image dimensions</span></span><Switch checked={resizeEnabled} onCheckedChange={setResizeEnabled} aria-label="Resize" /></label>
+              {resizeEnabled && <div className="mt-4 flex items-end gap-2"><label className="min-w-0 flex-1"><span className="input-label">Width</span><Input className="font-mono text-[11px]" type="number" value={width} onChange={(event) => updateWidth(event.target.value)} /></label><Button variant={lockRatio ? 'secondary' : 'outline'} size="icon" aria-pressed={lockRatio} className={cn('mb-0.5', lockRatio ? 'border border-primary/60 bg-primary/15 text-primary' : 'text-muted-foreground')} onClick={() => setLockRatio(!lockRatio)} aria-label="Lock aspect ratio" title="Lock aspect ratio">{lockRatio ? <LockClosedRegular className="size-[16px]" /> : <LockOpenRegular className="size-[16px]" />}</Button><label className="min-w-0 flex-1"><span className="input-label">Height</span><Input className="font-mono text-[11px]" type="number" value={height} onChange={(event) => updateHeight(event.target.value)} /></label></div>}
             </div>
             {engine === 'jsquash' && (
-              <Collapsible open={showCodecOptions} onOpenChange={setShowCodecOptions} className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-                <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left outline-none transition hover:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9b7aff]/60">
-                  <span><span className="block text-[11px] font-bold uppercase tracking-[.11em] text-white/55">All codec parameters</span><span className="mt-1 block text-[9px] text-white/25">{Object.keys(codecOptions[format]).length} options · {selectedFormat.shortLabel}</span></span>
-                  <ChevronDownRegular fontSize={16} className={cn('text-white/30 transition-transform', showCodecOptions && 'rotate-180')} />
+              <Collapsible open={showCodecOptions} onOpenChange={setShowCodecOptions} className="overflow-hidden rounded-xl border border-border bg-muted/30">
+                <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 text-left outline-none transition hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60">
+                  <span><span className="block text-[11px] font-bold uppercase tracking-[.11em] text-muted-foreground">All codec parameters</span><span className="mt-1 block text-[9px] text-muted-foreground">{Object.keys(codecOptions[format]).length} options · {selectedFormat.shortLabel}</span></span>
+                  <ChevronDownRegular className={cn('size-4 text-muted-foreground transition-transform', showCodecOptions && 'rotate-180')} />
                 </CollapsibleTrigger>
-                <CollapsibleContent className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-200 data-[ending-style]:h-0 data-[starting-style]:h-0">
-                  <div className="border-t border-white/[0.06] px-4 pb-4 pt-2">
+                <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+                  <div className="border-t border-border px-4 pb-4 pt-2">
                     {Object.entries(codecOptions[format]).filter(([name]) => name !== 'quality').map(([name, value]) => (
                       <CodecOption key={name} format={format} name={name} value={value} onChange={(nextValue) => updateCodecOption(name, nextValue)} />
                     ))}
-                    <Button variant="outline" size="sm" className="mt-3 w-full text-[10px] text-white/35" onClick={resetCodecOptions}><ArrowResetRegular fontSize={14} /> Reset {selectedFormat.shortLabel} defaults</Button>
+                    <Button variant="outline" size="sm" className="mt-3 w-full text-[10px] text-muted-foreground" onClick={resetCodecOptions}><ArrowResetRegular className="size-[14px]" /> Reset {selectedFormat.shortLabel} defaults</Button>
                   </div>
                 </CollapsibleContent>
               </Collapsible>
             )}
           </div>
 
-          <div className="border-t border-white/[0.07] bg-[#0f1217] p-4">
-            <div className="mb-3 flex items-end justify-between px-1"><div><p className="text-[9px] font-bold uppercase tracking-[.15em] text-white/30">New size</p><p className="mt-0.5 text-xl font-bold tracking-tight">{formatBytes(sourceSize)} → {formatBytes(outputSize)}</p></div><div className="text-right"><p className="text-[9px] font-bold uppercase tracking-[.15em] text-white/30">Savings</p><p className={`mt-0.5 text-[14px] font-bold ${sizeChange > 0 ? 'text-red-400' : 'text-[#77e5ab]'}`}>{sizeChange > 0 ? `+${sizeChange}` : sizeChange < 0 ? `−${Math.abs(sizeChange)}` : '0'}%</p></div></div>
+          <div className="border-t border-border bg-background p-4">
+            <div className="mb-3 flex items-end justify-between px-1"><div><p className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">New size</p><p className="mt-0.5 text-xl font-bold tracking-tight">{formatBytes(sourceSize)} → {formatBytes(outputSize)}</p></div><div className="text-right"><p className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">Savings</p><p className={`mt-0.5 text-[14px] font-bold ${sizeChange > 0 ? 'text-destructive' : 'text-primary'}`}>{sizeChange > 0 ? `+${sizeChange}` : sizeChange < 0 ? `−${Math.abs(sizeChange)}` : '0'}%</p></div></div>
             <Button
-              render={<a href={outputUrl} download={downloadName} />}
-              disabled={isProcessing || !outputUrl || Boolean(encodeError)}
-              aria-busy={isProcessing}
-              aria-label={isProcessing ? 'Compressing image' : undefined}
-              className="h-12 w-full rounded-xl text-[13px] font-bold active:scale-[.99]"
+              asChild
+              className="h-12 w-full rounded-xl text-[13px] font-bold aria-disabled:pointer-events-none aria-disabled:opacity-50 active:scale-[.99]"
             >
-              {isProcessing
-                ? <SpinnerIosRegular aria-hidden="true" className="animate-spin" fontSize={20} />
-                : <><ArrowDownloadRegular fontSize={18} /> Download · {outputEngine === 'jsquash' ? 'jSquash' : 'Browser'} {effectiveFormat.shortLabel}</>}
+              <a href={downloadDisabled ? undefined : outputUrl} download={downloadName} aria-disabled={downloadDisabled} tabIndex={downloadDisabled ? -1 : undefined} aria-busy={isProcessing} aria-label={isProcessing ? 'Compressing image' : undefined}>
+                {isProcessing
+                  ? <SpinnerIosRegular aria-hidden="true" className="size-[20px] animate-spin" />
+                  : <><ArrowDownloadRegular className="size-[18px]" /> Download · {outputEngine === 'jsquash' ? 'jSquash' : 'Browser'} {effectiveFormat.shortLabel}</>}
+              </a>
             </Button>
           </div>
         </aside>

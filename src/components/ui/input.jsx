@@ -1,11 +1,17 @@
-import { cn } from '../../lib/utils.js'
-
-export function Input({ className, type = 'text', ...props }) {
+import { cn } from '@/lib/utils'
+function Input({ className, type, ...props }) {
   return (
     <input
       type={type}
-      className={cn('h-9 w-full rounded-lg border border-white/[0.09] bg-black/20 px-3 text-xs text-white/80 outline-none transition placeholder:text-white/25 focus:border-[#8e6aff]/70 focus:ring-2 focus:ring-[#8e6aff]/15 disabled:cursor-not-allowed disabled:opacity-50', className)}
+      data-slot="input"
+      className={cn(
+        'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30',
+        'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
+        className,
+      )}
       {...props}
     />
   )
 }
+export { Input }
