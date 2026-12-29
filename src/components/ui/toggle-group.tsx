@@ -3,7 +3,10 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui'
 import { toggleVariants } from '@/components/ui/toggle'
-const ToggleGroupContext = React.createContext({
+import type { VariantProps } from 'class-variance-authority'
+
+type ToggleGroupVariants = VariantProps<typeof toggleVariants> & { spacing?: number }
+const ToggleGroupContext = React.createContext<ToggleGroupVariants>({
   size: 'default',
   variant: 'default',
   spacing: 0,
@@ -15,14 +18,15 @@ function ToggleGroup({
   spacing = 0,
   children,
   ...props
-}) {
+}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & ToggleGroupVariants) {
+  const style: React.CSSProperties & { '--gap': number } = { '--gap': spacing }
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
       data-variant={variant}
       data-size={size}
       data-spacing={spacing}
-      style={{ '--gap': spacing }}
+      style={style}
       className={cn(
         'group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs',
         className,
@@ -35,7 +39,7 @@ function ToggleGroup({
     </ToggleGroupPrimitive.Root>
   )
 }
-function ToggleGroupItem({ className, children, variant, size, ...props }) {
+function ToggleGroupItem({ className, children, variant, size, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Item> & VariantProps<typeof toggleVariants>) {
   const context = React.useContext(ToggleGroupContext)
   return (
     <ToggleGroupPrimitive.Item

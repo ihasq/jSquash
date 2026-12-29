@@ -1,4 +1,5 @@
-import { cva } from 'class-variance-authority'
+import type * as React from 'react'
+import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { Slot } from 'radix-ui'
 const buttonVariants = cva(
@@ -40,7 +41,7 @@ function Button({
   size = 'default',
   asChild = false,
   ...props
-}) {
+}: React.ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot.Root : 'button'
   return (
     <Comp

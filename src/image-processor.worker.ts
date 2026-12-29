@@ -1,32 +1,23 @@
-const jsquashEncoders = {
-  avif: () => import('@jsquash/avif/encode.js').then((module) => module.default),
-  jpeg: () => import('@jsquash/jpeg/encode.js').then((module) => module.default),
-  png: () => import('@jsquash/png/encode.js').then((module) => module.default),
-  webp: () => import('@jsquash/webp/encode.js').then((module) => module.default),
-  oxipng: () => import('@jsquash/oxipng/optimise.js').then((module) => module.default),
-  qoi: () => import('@jsquash/qoi/encode.js').then((module) => module.default),
-}
+import type { ImageData16bit } from '@jsquash/avif/meta.js'
+import type { ProcessingRequest, ProcessingResponse } from './lib/image-processing'
 
-const previewDecoders = {
-  qoi: () => import('@jsquash/qoi/decode.js').then((module) => module.default),
-}
+declare const self: DedicatedWorkerGlobalScope
 
 let cachedSourceUrl = ''
-let cachedSourceImage = null
-let queuedJob = null
+let cachedSourceImage: ImageBitmap | null = null
+let queuedJob: ProcessingRequest | null = null
 let isWorking = false
 
-function toHighBitDepth(imageData, bitDepth) {
-  if (bitDepth === 8) return imageData
+function toHighBitDepth(imageData: ImageData, bitDepth: 10 | 12 | 16): ImageData16bit {
   const maximum = (2 ** bitDepth) - 1
   const data = new Uint16Array(imageData.data.length)
-  for (let index = 0; index < data.length; index += 1) {
-    data[index] = Math.round((imageData.data[index] / 255) * maximum)
+  for (const [index, value] of imageData.data.entries()) {
+    data[index] = Math.round((value / 255) * maximum)
   }
   return { data, width: imageData.width, height: imageData.height }
 }
 
-async function getSourceImage(sourceUrl) {
+async function getSourceImage(sourceUrl: string): Promise<ImageBitmap> {
   if (cachedSourceImage && cachedSourceUrl === sourceUrl) return cachedSourceImage
 
   const response = await fetch(sourceUrl)
@@ -38,8 +29,47 @@ async function getSourceImage(sourceUrl) {
   return nextImage
 }
 
-async function processImage(job) {
-  const { id, sourceUrl, engine, format, mime, quality, options, resize } = job
+async function encodeImage(job: Extract<ProcessingRequest, { engine: 'jsquash' }>, imageData: ImageData): Promise<ArrayBuffer> {
+  switch (job.format) {
+    case 'avif': {
+      const { default: encode } = await import('@jsquash/avif/encode.js')
+      const { bitDepth } = job.options
+      return bitDepth === 8
+        ? encode(imageData, { ...job.options, bitDepth })
+        : encode(toHighBitDepth(imageData, bitDepth), { ...job.options, bitDepth })
+    }
+    case 'png': {
+      const { default: encode } = await import('@jsquash/png/encode.js')
+      const { bitDepth } = job.options
+      return bitDepth === 8
+        ? encode(imageData, { bitDepth })
+        : encode(toHighBitDepth(imageData, bitDepth), { bitDepth })
+    }
+    case 'jpeg': {
+      const { default: encode } = await import('@jsquash/jpeg/encode.js')
+      return encode(imageData, job.options)
+    }
+    case 'webp': {
+      const { default: encode } = await import('@jsquash/webp/encode.js')
+      return encode(imageData, job.options)
+    }
+    case 'oxipng': {
+      const { default: optimise } = await import('@jsquash/oxipng/optimise.js')
+      return optimise(imageData, job.options)
+    }
+    case 'qoi': {
+      const { default: encode } = await import('@jsquash/qoi/encode.js')
+      return encode(imageData)
+    }
+  }
+}
+
+function postResponse(response: ProcessingResponse, transfer: Transferable[] = []) {
+  self.postMessage(response, transfer)
+}
+
+async function processImage(job: ProcessingRequest) {
+  const { id, sourceUrl, engine, format, mime, quality, resize } = job
   const image = await getSourceImage(sourceUrl)
   const canvasWidth = resize.enabled ? Math.max(1, resize.width) : image.width
   const canvasHeight = resize.enabled ? Math.max(1, resize.height) : image.height
@@ -51,30 +81,26 @@ async function processImage(job) {
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, 0, 0, canvasWidth, canvasHeight)
 
-  let buffer
+  let buffer: ArrayBuffer
   let outputMime = mime
-  let previewBuffer
-  let previewMime
+  let previewBuffer: ArrayBuffer | undefined
+  let previewMime: string | undefined
   if (engine === 'browser') {
     const blob = await canvas.convertToBlob({ type: mime, quality: quality / 100 })
     buffer = await blob.arrayBuffer()
     outputMime = blob.type
   } else {
     const imageData = context.getImageData(0, 0, canvasWidth, canvasHeight)
-    const encode = await jsquashEncoders[format]()
-    const encodeData = (format === 'avif' || format === 'png')
-      ? toHighBitDepth(imageData, options.bitDepth)
-      : imageData
     try {
-      buffer = await encode(encodeData, options)
+      buffer = await encodeImage(job, imageData)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`${format.toUpperCase()} encoding failed: ${message}`, { cause: error })
     }
 
-    if (previewDecoders[format]) {
-      const decode = await previewDecoders[format]()
-      let decoded
+    if (format === 'qoi') {
+      const { default: decode } = await import('@jsquash/qoi/decode.js')
+      let decoded: Pick<ImageData, 'data' | 'width' | 'height'>
       try {
         decoded = await decode(buffer)
       } catch (error) {
@@ -84,6 +110,7 @@ async function processImage(job) {
       const previewCanvas = new OffscreenCanvas(decoded.width, decoded.height)
       const previewContext = previewCanvas.getContext('2d')
       if (!previewContext) throw new Error('Preview OffscreenCanvas 2D is unavailable')
+      // The decoder can return a plain object despite its ImageData declaration.
       const previewImage = decoded instanceof ImageData
         ? decoded
         : new ImageData(new Uint8ClampedArray(decoded.data), decoded.width, decoded.height)
@@ -95,7 +122,7 @@ async function processImage(job) {
   }
 
   const transfer = previewBuffer ? [buffer, previewBuffer] : [buffer]
-  self.postMessage({ id, buffer, mime: outputMime, previewBuffer, previewMime, engine, format }, transfer)
+  postResponse({ id, buffer, mime: outputMime, previewBuffer, previewMime, engine, format }, transfer)
 }
 
 async function drainQueue() {
@@ -107,7 +134,7 @@ async function drainQueue() {
     try {
       await processImage(job)
     } catch (error) {
-      self.postMessage({
+      postResponse({
         id: job.id,
         error: error instanceof Error ? error.message : 'Encoding failed',
       })
@@ -116,7 +143,7 @@ async function drainQueue() {
   isWorking = false
 }
 
-self.addEventListener('message', (event) => {
+self.addEventListener('message', (event: MessageEvent<ProcessingRequest>) => {
   queuedJob = event.data
   drainQueue()
 })

@@ -14,85 +14,33 @@ import {
   ZoomInRegular,
   ZoomOutRegular,
 } from '@fluentui/react-icons'
-import { Alert, AlertDescription } from '@/components/ui/alert.jsx'
-import { Button } from '@/components/ui/button.jsx'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible.jsx'
-import { Input } from '@/components/ui/input.jsx'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.jsx'
-import { Slider } from '@/components/ui/slider.jsx'
-import { Switch } from '@/components/ui/switch.jsx'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.jsx'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
+import { formats, getFormat, jsquashDefaults, optionChoices } from '@/lib/codecs'
+import { createProcessingRequest } from '@/lib/image-processing'
+import type { CodecFormat, Engine, ProcessingResponse } from '@/lib/image-processing'
+import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react'
 
-const formats = {
-  jsquash: [
-    { value: 'avif', mime: 'image/avif', label: 'jSquash AVIF', shortLabel: 'AVIF', ext: 'avif' },
-    { value: 'jpeg', mime: 'image/jpeg', label: 'jSquash MozJPEG', shortLabel: 'JPEG', ext: 'jpg' },
-    { value: 'png', mime: 'image/png', label: 'jSquash PNG', shortLabel: 'PNG', ext: 'png' },
-    { value: 'webp', mime: 'image/webp', label: 'jSquash WebP', shortLabel: 'WebP', ext: 'webp' },
-    { value: 'oxipng', mime: 'image/png', label: 'jSquash OxiPNG', shortLabel: 'OxiPNG', ext: 'png' },
-    { value: 'qoi', mime: 'image/qoi', label: 'jSquash QOI', shortLabel: 'QOI', ext: 'qoi' },
-  ],
-  browser: [
-    { value: 'png', mime: 'image/png', label: 'Browser PNG', shortLabel: 'PNG', ext: 'png' },
-    { value: 'jpeg', mime: 'image/jpeg', label: 'Browser JPEG', shortLabel: 'JPEG', ext: 'jpg' },
-    { value: 'webp', mime: 'image/webp', label: 'Browser WebP', shortLabel: 'WebP', ext: 'webp' },
-  ],
-}
-
-const jsquashDefaults = {
-  avif: {
-    quality: 50, qualityAlpha: -1, denoiseLevel: 0, tileColsLog2: 0,
-    tileRowsLog2: 0, speed: 6, subsample: 1, chromaDeltaQ: false,
-    sharpness: 0, tune: 0, enableSharpYUV: false, bitDepth: 8, lossless: false,
-  },
-  jpeg: {
-    quality: 75, baseline: false, arithmetic: false, progressive: true,
-    optimize_coding: true, smoothing: 0, color_space: 3, quant_table: 3,
-    trellis_multipass: false, trellis_opt_zero: false, trellis_opt_table: false,
-    trellis_loops: 1, auto_subsample: true, chroma_subsample: 2,
-    separate_chroma_quality: false, chroma_quality: 75,
-  },
-  png: { bitDepth: 8 },
-  webp: {
-    quality: 75, target_size: 0, target_PSNR: 0, method: 4, sns_strength: 50,
-    filter_strength: 60, filter_sharpness: 0, filter_type: 1, partitions: 0,
-    segments: 4, pass: 1, show_compressed: 0, preprocessing: 0, autofilter: 0,
-    partition_limit: 0, alpha_compression: 1, alpha_filtering: 1,
-    alpha_quality: 100, lossless: 0, exact: 0, image_hint: 0,
-    emulate_jpeg_size: 0, thread_level: 0, low_memory: 0, near_lossless: 100,
-    use_delta_palette: 0, use_sharp_yuv: 0,
-  },
-  oxipng: { level: 2, interlace: false, optimiseAlpha: false },
-  qoi: {},
-}
-
-const optionChoices = {
-  avif: {
-    bitDepth: [{ value: 8, label: '8 bit' }, { value: 10, label: '10 bit' }, { value: 12, label: '12 bit' }],
-    tune: [{ value: 0, label: 'Auto' }, { value: 1, label: 'PSNR' }, { value: 2, label: 'SSIM' }],
-  },
-  jpeg: {
-    color_space: [{ value: 1, label: 'Grayscale' }, { value: 2, label: 'RGB' }, { value: 3, label: 'YCbCr' }],
-  },
-  png: {
-    bitDepth: [{ value: 8, label: '8 bit' }, { value: 16, label: '16 bit' }],
-  },
-}
-
-function humanizeOption(name) {
+function humanizeOption(name: string) {
   return name.replaceAll('_', ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
 }
 
-function formatBytes(bytes) {
+function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '—'
   const units = ['B', 'KB', 'MB', 'GB']
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 3)
   return `${(bytes / (1024 ** i)).toFixed(i > 1 ? 2 : 1)} ${units[i]}`
 }
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image)
     image.onerror = reject
@@ -100,10 +48,19 @@ function loadImage(url) {
   })
 }
 
-function FormatPicker({ engine, value, onChange }) {
+interface FormatPickerProps {
+  engine: Engine
+  value: CodecFormat
+  onChange: (value: CodecFormat) => void
+}
+
+function FormatPicker({ engine, value, onChange }: FormatPickerProps) {
   const choices = formats[engine]
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={(nextValue) => {
+      const choice = choices.find((item) => item.value === nextValue)
+      if (choice) onChange(choice.value)
+    }}>
       <SelectTrigger className="w-full" aria-label="Output format">
         <SelectValue>{choices.find((choice) => choice.value === value)?.label}</SelectValue>
       </SelectTrigger>
@@ -118,7 +75,27 @@ function FormatPicker({ engine, value, onChange }) {
   )
 }
 
-function CodecOption({ format, name, value, onChange }) {
+interface CodecOptionProps {
+  format: CodecFormat
+  name: string
+  value: number | boolean
+  onChange: (value: number | boolean) => void
+}
+
+interface Point {
+  x: number
+  y: number
+}
+
+interface PanGesture {
+  pointerId: number
+  clientX: number
+  clientY: number
+  panX: number
+  panY: number
+}
+
+function CodecOption({ format, name, value, onChange }: CodecOptionProps) {
   const choices = optionChoices[format]?.[name]
   if (typeof value === 'boolean') {
     return (
@@ -144,21 +121,21 @@ function CodecOption({ format, name, value, onChange }) {
 }
 
 export default function App() {
-  const fileInput = useRef(null)
-  const viewportRef = useRef(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
   const outputUrlRef = useRef('')
   const outputPreviewUrlRef = useRef('')
-  const processorRef = useRef(null)
+  const processorRef = useRef<Worker | null>(null)
   const processorRequestRef = useRef(0)
   const zoomRef = useRef(100)
   const panRef = useRef({ x: 0, y: 0 })
-  const panGestureRef = useRef(null)
+  const panGestureRef = useRef<PanGesture | null>(null)
   const [sourceUrl, setSourceUrl] = useState('/sample.png')
   const [fileName, setFileName] = useState('sample.png')
   const [sourceSize, setSourceSize] = useState(5_297_292)
   const [dimensions, setDimensions] = useState({ width: 3000, height: 2000 })
-  const [engine, setEngine] = useState('jsquash')
-  const [format, setFormat] = useState('webp')
+  const [engine, setEngine] = useState<Engine>('jsquash')
+  const [format, setFormat] = useState<CodecFormat>('webp')
   const [quality, setQuality] = useState(74)
   const [codecOptions, setCodecOptions] = useState(() => structuredClone(jsquashDefaults))
   const [showCodecOptions, setShowCodecOptions] = useState(false)
@@ -169,8 +146,8 @@ export default function App() {
   const [outputUrl, setOutputUrl] = useState('')
   const [outputPreviewUrl, setOutputPreviewUrl] = useState('')
   const [outputSize, setOutputSize] = useState(416_000)
-  const [outputFormat, setOutputFormat] = useState('webp')
-  const [outputEngine, setOutputEngine] = useState('jsquash')
+  const [outputFormat, setOutputFormat] = useState<CodecFormat>('webp')
+  const [outputEngine, setOutputEngine] = useState<Engine>('jsquash')
   const [encodeError, setEncodeError] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
   const [split, setSplit] = useState(50)
@@ -181,7 +158,7 @@ export default function App() {
   const [isPasting, setIsPasting] = useState(false)
   const [importError, setImportError] = useState('')
 
-  const processImage = useCallback((requestId) => {
+  const processImage = useCallback((requestId: number) => {
     setIsProcessing(true)
     setEncodeError('')
     if (!processorRef.current) {
@@ -189,31 +166,33 @@ export default function App() {
       setIsProcessing(false)
       return
     }
-    processorRef.current.postMessage({
+    processorRef.current.postMessage(createProcessingRequest({
       id: requestId,
       sourceUrl,
       engine,
       format,
-      mime: formats[engine].find((item) => item.value === format).mime,
+      mime: getFormat(engine, format).mime,
       quality,
-      options: codecOptions[format],
+      codecOptions,
       resize: { enabled: resizeEnabled, width, height },
-    })
+    }))
   }, [sourceUrl, engine, format, quality, codecOptions, resizeEnabled, width, height])
 
   useEffect(() => {
-    const processor = new Worker(new URL('./image-processor.worker.js', import.meta.url), { type: 'module' })
+    const processor = new Worker(new URL('./image-processor.worker.ts', import.meta.url), { type: 'module' })
     processorRef.current = processor
 
-    processor.addEventListener('message', (event) => {
-      const { id, buffer, mime, previewBuffer, previewMime, engine: resultEngine, format: resultFormat, error } = event.data
-      if (id !== processorRequestRef.current) return
-      if (error) {
+    processor.addEventListener('message', (event: MessageEvent<ProcessingResponse>) => {
+      const result = event.data
+      if (result.id !== processorRequestRef.current) return
+      if ('error' in result) {
+        const { error } = result
         console.error('Could not process image', error)
         setEncodeError(error)
         setIsProcessing(false)
         return
       }
+      const { buffer, mime, previewBuffer, previewMime, engine: resultEngine, format: resultFormat } = result
       const blob = new Blob([buffer], { type: mime })
       if (outputUrlRef.current) URL.revokeObjectURL(outputUrlRef.current)
       if (outputPreviewUrlRef.current) URL.revokeObjectURL(outputPreviewUrlRef.current)
@@ -255,7 +234,7 @@ export default function App() {
     if (outputPreviewUrlRef.current) URL.revokeObjectURL(outputPreviewUrlRef.current)
   }, [])
 
-  const acceptFile = async (file) => {
+  const acceptFile = async (file: File | undefined) => {
     if (!file?.type?.startsWith('image/')) return
     setImportError('')
     const url = URL.createObjectURL(file)
@@ -295,13 +274,13 @@ export default function App() {
         const type = item.types.find((type) => type.startsWith('image/'))
         if (!type) continue
         const blob = await item.getType(type)
-        const extension = type === 'image/jpeg' ? 'jpg' : type.split('/')[1].split('+')[0]
+        const extension = type === 'image/jpeg' ? 'jpg' : (type.split('/')[1]?.split('+')[0] || 'png')
         await acceptFile(new File([blob], `clipboard.${extension}`, { type }))
         return
       }
       setImportError('No image found in the clipboard. Copy an image and try again.')
     } catch (error) {
-      setImportError(error.name === 'NotAllowedError'
+      setImportError(error instanceof Error && error.name === 'NotAllowedError'
         ? 'Clipboard access was not allowed. Allow clipboard access and try Paste again.'
         : 'Could not read the clipboard. Copy an image and try again.')
     } finally {
@@ -309,19 +288,19 @@ export default function App() {
     }
   }
 
-  const updateWidth = (value) => {
+  const updateWidth = (value: string) => {
     const next = Math.max(1, Number(value) || 1)
     setWidth(next)
     if (lockRatio) setHeight(Math.max(1, Math.round(next * dimensions.height / dimensions.width)))
   }
 
-  const updateHeight = (value) => {
+  const updateHeight = (value: string) => {
     const next = Math.max(1, Number(value) || 1)
     setHeight(next)
     if (lockRatio) setWidth(Math.max(1, Math.round(next * dimensions.width / dimensions.height)))
   }
 
-  const updatePan = (nextPan) => {
+  const updatePan = (nextPan: Point) => {
     panRef.current = nextPan
     setPan(nextPan)
   }
@@ -332,7 +311,7 @@ export default function App() {
     updatePan({ x: 0, y: 0 })
   }
 
-  const zoomAtPoint = (requestedZoom, clientX, clientY) => {
+  const zoomAtPoint = (requestedZoom: number, clientX?: number, clientY?: number) => {
     const viewport = viewportRef.current
     if (!viewport) return
     const nextZoom = Math.max(25, Math.min(300, requestedZoom))
@@ -352,14 +331,14 @@ export default function App() {
     setZoom(nextZoom)
   }
 
-  const handlePreviewWheel = (event) => {
+  const handlePreviewWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
     event.preventDefault()
     const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
     const nextZoom = Math.round(zoomRef.current * Math.exp(-delta * 0.0015))
     zoomAtPoint(nextZoom, event.clientX, event.clientY)
   }
 
-  const startPan = (event) => {
+  const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -373,7 +352,7 @@ export default function App() {
     setIsPanning(true)
   }
 
-  const movePan = (event) => {
+  const movePan = (event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = panGestureRef.current
     if (!gesture || gesture.pointerId !== event.pointerId) return
     updatePan({
@@ -382,7 +361,7 @@ export default function App() {
     })
   }
 
-  const stopPan = (event) => {
+  const stopPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = panGestureRef.current
     if (!gesture || gesture.pointerId !== event.pointerId) return
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -392,16 +371,16 @@ export default function App() {
     setIsPanning(false)
   }
 
-  const updateSplit = (event) => {
+  const updateSplit = (event: Pick<PointerEvent, 'clientX'>) => {
     if (!viewportRef.current) return
     const rect = viewportRef.current.getBoundingClientRect()
     setSplit(Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)))
   }
 
-  const startSplitDrag = (event) => {
+  const startSplitDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    const move = (moveEvent) => updateSplit(moveEvent)
+    const move = (moveEvent: PointerEvent) => updateSplit(moveEvent)
     const stop = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', stop)
@@ -411,21 +390,22 @@ export default function App() {
   }
 
   const sizeChange = sourceSize > 0 ? Math.round(((outputSize - sourceSize) / sourceSize) * 100) : 0
-  const selectedFormat = formats[engine].find((item) => item.value === format)
-  const effectiveFormat = formats[outputEngine].find((item) => item.value === outputFormat) || selectedFormat
+  const selectedFormat = getFormat(engine, format)
+  const effectiveFormat = getFormat(outputEngine, outputFormat)
   const downloadName = `${fileName.replace(/\.[^.]+$/, '')}-compressed.${effectiveFormat.ext}`
   const downloadDisabled = isProcessing || !outputUrl || Boolean(encodeError)
   const hasQuality = engine === 'browser' ? format !== 'png' : Object.hasOwn(codecOptions[format], 'quality')
-  const activeQuality = engine === 'jsquash' ? (codecOptions[format].quality ?? 100) : quality
+  const currentOptions = codecOptions[format]
+  const activeQuality = engine === 'jsquash' ? ('quality' in currentOptions ? currentOptions.quality : 100) : quality
 
-  const updateCodecOption = (name, value) => {
+  const updateCodecOption = (name: string, value: number | boolean) => {
     setCodecOptions((current) => ({
       ...current,
       [format]: { ...current[format], [name]: value },
     }))
   }
 
-  const updateActiveQuality = (value) => {
+  const updateActiveQuality = (value: number) => {
     if (engine === 'jsquash') updateCodecOption('quality', value)
     else setQuality(value)
   }
@@ -434,7 +414,8 @@ export default function App() {
     setCodecOptions((current) => ({ ...current, [format]: { ...jsquashDefaults[format] } }))
   }
 
-  const selectEngine = (nextEngine) => {
+  const selectEngine = (nextEngine: string) => {
+    if (nextEngine !== 'jsquash' && nextEngine !== 'browser') return
     setEngine(nextEngine)
     if (!formats[nextEngine].some((item) => item.value === format)) setFormat('webp')
   }
@@ -442,7 +423,7 @@ export default function App() {
   return (
     <main className="h-dvh min-h-0 overflow-hidden bg-background text-foreground">
       <section className="relative h-full w-full overflow-hidden">
-        <div className={`absolute inset-0 overflow-hidden transition ${dragging ? 'bg-muted' : 'bg-background'}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files[0]) }}>
+        <div className={`absolute inset-0 overflow-hidden transition ${dragging ? 'bg-muted' : 'bg-background'}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files[0]) }}>
           <div className="absolute inset-0 dot-grid opacity-50" />
 
           <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-2xl border border-border bg-card/90 p-2 shadow-2xl shadow-black/40 backdrop-blur-xl sm:left-4 sm:top-4">
@@ -506,7 +487,7 @@ export default function App() {
             </div>
             <div className={`mb-6 transition ${!hasQuality ? 'opacity-35' : ''}`}>
               <div className="section-label"><span>Quality</span><span className="rounded-md bg-muted px-2 py-1 font-mono text-[11px] text-foreground/80">{hasQuality ? activeQuality : 'N/A'}</span></div>
-              <Slider min={1} max={100} value={[activeQuality]} disabled={!hasQuality} onValueChange={([value]) => updateActiveQuality(value)} aria-label="Quality" />
+              <Slider min={1} max={100} value={[activeQuality]} disabled={!hasQuality} onValueChange={([value]) => { if (value !== undefined) updateActiveQuality(value) }} aria-label="Quality" />
               <div className="mt-1.5 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Smaller</span><span>Better</span></div>
             </div>
             <div className="mb-5 rounded-xl border border-border bg-muted/30 p-4">

@@ -5,12 +5,15 @@ Local image compression with jSquash WebAssembly codecs and the browser Canvas A
 ```sh
 npm install
 npm run dev
+npm run typecheck
 npm run build
 ```
 
+All application code, UI components, the image-processing Worker, and Vite configuration use TypeScript with strict type checking. `npm run typecheck` checks the browser, Worker, and Node environments separately; `npm run build` runs these checks before producing the production bundle. Worker requests and responses share types in `src/lib/image-processing.ts`.
+
 ## UI
 
-Components in `src/components/ui` use [shadcn/ui](https://ui.shadcn.com/docs/installation/vite)'s New York style with Radix primitives, Tailwind CSS v4, and JavaScript. `components.json` configures the shadcn CLI; `@/` resolves to `src/` in Vite and the editor.
+Components in `src/components/ui` use [shadcn/ui](https://ui.shadcn.com/docs/installation/vite)'s New York style with Radix primitives, Tailwind CSS v4, and TypeScript. `components.json` configures the shadcn CLI to generate TSX components; `@/` resolves to `src/` in Vite and the TypeScript configuration.
 
 ```sh
 npx shadcn@latest add <component>
