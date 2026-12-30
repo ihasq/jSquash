@@ -26,6 +26,7 @@ export const formats: {
     { value: 'qoi', mime: 'image/qoi', label: 'jSquash QOI', shortLabel: 'QOI', ext: 'qoi' },
   ],
   browser: [
+    { value: 'avif', mime: 'image/avif', label: 'Browser AVIF', shortLabel: 'AVIF', ext: 'avif' },
     { value: 'png', mime: 'image/png', label: 'Browser PNG', shortLabel: 'PNG', ext: 'png' },
     { value: 'jpeg', mime: 'image/jpeg', label: 'Browser JPEG', shortLabel: 'JPEG', ext: 'jpg' },
     { value: 'webp', mime: 'image/webp', label: 'Browser WebP', shortLabel: 'WebP', ext: 'webp' },

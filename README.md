@@ -1,15 +1,20 @@
 # jSquash
 
-Local image compression with jSquash WebAssembly codecs and the browser Canvas API.
+Local image compression with jSquash WebAssembly codecs, the browser Canvas API, and WebCodecs.
 
 ```sh
 npm install
 npm run dev
+npm test
 npm run typecheck
 npm run build
 ```
 
 All application code, UI components, the image-processing Worker, and Vite configuration use TypeScript with strict type checking. `npm run typecheck` checks the browser, Worker, and Node environments separately; `npm run build` runs these checks before producing the production bundle. Worker requests and responses share types in `src/lib/image-processing.ts`.
+
+Browser AVIF uses the WebCodecs AV1 `VideoEncoder` in the image-processing Worker and packages its key frame in an AVIF container. It supports the quality slider and resizing, requires HTTPS or localhost and a browser with AV1 encoding and quantizer support, and reports an error when unavailable. Transparency is composited onto white because WebCodecs AV1 does not encode alpha; use jSquash AVIF to preserve transparency. Browser PNG, JPEG, and WebP use the Canvas API.
+
+`npm test` requires Node.js 22.18 or later for native TypeScript support. It validates the AVIF container using the independent jSquash/libavif decoder.
 
 ## UI
 

@@ -4,7 +4,7 @@ import type { OptimiseOptions } from '@jsquash/oxipng/meta.js'
 import type { EncodeOptions as WebpOptions } from '@jsquash/webp/meta.js'
 
 export type Engine = 'jsquash' | 'browser'
-export type BrowserFormat = 'png' | 'jpeg' | 'webp'
+export type BrowserFormat = 'avif' | 'png' | 'jpeg' | 'webp'
 
 export interface CodecOptions {
   avif: Omit<AvifOptions, 'bitDepth'> & { bitDepth: 8 | 10 | 12 }
@@ -62,7 +62,7 @@ export function createProcessingRequest({
   codecOptions: CodecOptions
 }): ProcessingRequest {
   if (engine === 'browser') {
-    if (format !== 'png' && format !== 'jpeg' && format !== 'webp') {
+    if (format !== 'avif' && format !== 'png' && format !== 'jpeg' && format !== 'webp') {
       throw new Error(`Unsupported browser format: ${format}`)
     }
     return { ...settings, engine, format }

@@ -1,5 +1,6 @@
 import type { ImageData16bit } from '@jsquash/avif/meta.js'
 import type { ProcessingRequest, ProcessingResponse } from './lib/image-processing'
+import { encodeBrowserAvif } from './lib/browser-avif'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -79,6 +80,11 @@ async function processImage(job: ProcessingRequest) {
 
   context.imageSmoothingEnabled = true
   context.imageSmoothingQuality = 'high'
+  if (engine === 'browser' && format === 'avif') {
+    // WebCodecs AV1 has no alpha support. Composite before discarding alpha.
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvasWidth, canvasHeight)
+  }
   context.drawImage(image, 0, 0, canvasWidth, canvasHeight)
 
   let buffer: ArrayBuffer
@@ -86,9 +92,14 @@ async function processImage(job: ProcessingRequest) {
   let previewBuffer: ArrayBuffer | undefined
   let previewMime: string | undefined
   if (engine === 'browser') {
-    const blob = await canvas.convertToBlob({ type: mime, quality: quality / 100 })
-    buffer = await blob.arrayBuffer()
-    outputMime = blob.type
+    if (format === 'avif') {
+      buffer = await encodeBrowserAvif(canvas, quality)
+      outputMime = 'image/avif'
+    } else {
+      const blob = await canvas.convertToBlob({ type: mime, quality: quality / 100 })
+      buffer = await blob.arrayBuffer()
+      outputMime = blob.type
+    }
   } else {
     const imageData = context.getImageData(0, 0, canvasWidth, canvasHeight)
     try {
