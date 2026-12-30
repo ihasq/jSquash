@@ -475,14 +475,13 @@ export default function App() {
 
           <div className="settings-scroll flex-1 overflow-y-auto px-5 py-5">
             <div className="mb-6">
-              <div className="section-label"><span>Encoder</span><span className="normal-case text-primary">{engine === 'jsquash' ? 'WebAssembly' : 'Canvas API'}</span></div>
+              <div className="section-label"><span>Encoder</span></div>
               <ToggleGroup type="single" value={engine} onValueChange={(value) => value && selectEngine(value)} aria-label="Encoder" className="mb-5 grid w-full grid-cols-2 rounded-lg bg-muted p-1" spacing={1}>
                 <ToggleGroupItem value="jsquash" className="text-xs">jSquash</ToggleGroupItem>
                 <ToggleGroupItem value="browser" className="text-xs">Browser</ToggleGroupItem>
               </ToggleGroup>
-              <div className="section-label"><span>Output format</span><span className="normal-case text-primary">{selectedFormat.label}</span></div>
+              <div className="section-label"><span>Output format</span></div>
               <FormatPicker engine={engine} value={format} onChange={setFormat} />
-              <p className="mt-2 text-[9px] leading-relaxed text-muted-foreground">{engine === 'jsquash' ? 'Encoded locally with jSquash WebAssembly codecs.' : 'Encoded locally with your browser\'s native Canvas API.'}</p>
               {encodeError && <Alert variant="destructive" className="mt-2"><AlertDescription className="text-xs">{encodeError}</AlertDescription></Alert>}
             </div>
             <div className={`mb-6 transition ${!hasQuality ? 'opacity-35' : ''}`}>
@@ -491,7 +490,7 @@ export default function App() {
               <div className="mt-1.5 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Smaller</span><span>Better</span></div>
             </div>
             <div className="mb-5 rounded-xl border border-border bg-muted/30 p-4">
-              <label className="flex cursor-pointer items-center justify-between"><span><span className="block text-[12px] font-semibold">Resize</span><span className="mt-0.5 block text-[10px] text-muted-foreground">Change image dimensions</span></span><Switch checked={resizeEnabled} onCheckedChange={setResizeEnabled} aria-label="Resize" /></label>
+              <label className="flex cursor-pointer items-center justify-between"><span><span className="block text-[12px] font-semibold">Resize</span></span><Switch checked={resizeEnabled} onCheckedChange={setResizeEnabled} aria-label="Resize" /></label>
               {resizeEnabled && <div className="mt-4 flex items-end gap-2"><label className="min-w-0 flex-1"><span className="input-label">Width</span><Input className="font-mono text-[11px]" type="number" value={width} onChange={(event) => updateWidth(event.target.value)} /></label><Button variant={lockRatio ? 'secondary' : 'outline'} size="icon" aria-pressed={lockRatio} className={cn('mb-0.5', lockRatio ? 'border border-primary/60 bg-primary/15 text-primary' : 'text-muted-foreground')} onClick={() => setLockRatio(!lockRatio)} aria-label="Lock aspect ratio" title="Lock aspect ratio">{lockRatio ? <LockClosedRegular className="size-[16px]" /> : <LockOpenRegular className="size-[16px]" />}</Button><label className="min-w-0 flex-1"><span className="input-label">Height</span><Input className="font-mono text-[11px]" type="number" value={height} onChange={(event) => updateHeight(event.target.value)} /></label></div>}
             </div>
             {engine === 'jsquash' && (
@@ -513,7 +512,7 @@ export default function App() {
           </div>
 
           <div className="border-t border-border bg-background p-4">
-            <div className="mb-3 flex items-end justify-between px-1"><div><p className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">New size</p><p className="mt-0.5 text-xl font-bold tracking-tight">{formatBytes(sourceSize)} → {formatBytes(outputSize)}</p></div><div className="text-right"><p className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">Savings</p><p className={`mt-0.5 text-[14px] font-bold ${sizeChange > 0 ? 'text-destructive' : 'text-primary'}`}>{sizeChange > 0 ? `+${sizeChange}` : sizeChange < 0 ? `−${Math.abs(sizeChange)}` : '0'}%</p></div></div>
+            <div className="mb-3 flex items-end justify-between px-1"><div><p className="mt-0.5 text-xl font-bold tracking-tight">{formatBytes(sourceSize)} → {formatBytes(outputSize)}</p></div><div className="text-right"><p className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">Savings</p><p className={`mt-0.5 text-[14px] font-bold ${sizeChange > 0 ? 'text-destructive' : 'text-primary'}`}>{sizeChange > 0 ? `+${sizeChange}` : sizeChange < 0 ? `−${Math.abs(sizeChange)}` : '0'}%</p></div></div>
             <Button
               asChild
               className="h-12 w-full rounded-xl text-[13px] font-bold aria-disabled:pointer-events-none aria-disabled:opacity-50 active:scale-[.99]"
